@@ -1,0 +1,120 @@
+name: Self-test
+
+# Runs the action as a user would, with a real GitHub OIDC token, against a
+# local stand-in for the StackGen exchange endpoint (test/fake-stackgen.mjs)
+# that verifies the token's signature, issuer, audience and single use.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: self-test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  AUDIENCE: https://stackgen.example/tenants/self-test
+  FAKE_STACKGEN_URL: http://127.0.0.1:8787
+
+jobs:
+  exchange:
+    name: Exchange a real OIDC token
+    # Pull requests from forks get no OIDC token; the missing-permission job
+    # below still covers them.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Start the fake StackGen exchange
+        run: |
+          node test/fake-stackgen.mjs 8787 "$AUDIENCE" > fake-stackgen.log 2>&1 &
+          for _ in $(seq 1 20); do
+            if grep -q listening fake-stackgen.log; then exit 0; fi
+            sleep 0.5
+          done
+          cat fake-stackgen.log
+          exit 1
+
+      - name: Run the action
+        id: auth
+        uses: ./
+        with:
+          trust-policy-id: self-test-policy
+          audience: ${{ env.AUDIENCE }}
+          stackgen-url: ${{ env.FAKE_STACKGEN_URL }}
+          workspaces: ws-a, ws-b
+          ttl-seconds: "300"
+
+      - name: Check outputs and STACKGEN_TOKEN
+        env:
+          TOKEN_OUTPUT: ${{ steps.auth.outputs.token }}
+          WORKSPACES_OUTPUT: ${{ steps.auth.outputs.workspaces }}
+          EXPIRES_AT_OUTPUT: ${{ steps.auth.outputs.expires-at }}
+        run: |
+          set -euo pipefail
+          test -n "$STACKGEN_TOKEN" || { echo "::error::STACKGEN_TOKEN is not set"; exit 1; }
+          test "$STACKGEN_TOKEN" = "$TOKEN_OUTPUT" || { echo "::error::token output differs from STACKGEN_TOKEN"; exit 1; }
+          case "$STACKGEN_TOKEN" in fake-stackgen-token-${GITHUB_RUN_ID}-*) ;; *) echo "::error::unexpected token"; exit 1 ;; esac
+          test "$WORKSPACES_OUTPUT" = "ws-a,ws-b" || { echo "::error::workspaces output is '$WORKSPACES_OUTPUT'"; exit 1; }
+          test -n "$EXPIRES_AT_OUTPUT" || { echo "::error::expires-at output is empty"; exit 1; }
+          echo "Outputs and STACKGEN_TOKEN are set."
+
+      - name: Run the action with a policy the exchange refuses
+        id: refused
+        continue-on-error: true
+        uses: ./
+        with:
+          trust-policy-id: not-the-self-test-policy
+          audience: ${{ env.AUDIENCE }}
+          stackgen-url: ${{ env.FAKE_STACKGEN_URL }}
+          export-token: "false"
+          retries: "0"
+
+      - name: Check the refusal failed the step
+        env:
+          OUTCOME: ${{ steps.refused.outcome }}
+        run: |
+          test "$OUTCOME" = "failure" || { echo "::error::refused exchange did not fail the step ($OUTCOME)"; exit 1; }
+
+      - name: Exchange log
+        if: always()
+        run: cat fake-stackgen.log
+
+  missing-permission:
+    name: Fail clearly without id-token permission
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the action without id-token permission
+        id: auth
+        continue-on-error: true
+        uses: ./
+        with:
+          trust-policy-id: self-test-policy
+          audience: ${{ env.AUDIENCE }}
+          stackgen-url: ${{ env.FAKE_STACKGEN_URL }}
+      - name: Check it failed
+        env:
+          OUTCOME: ${{ steps.auth.outcome }}
+        run: |
+          test "$OUTCOME" = "failure" || { echo "::error::expected failure, got $OUTCOME"; exit 1; }
+          test -z "${STACKGEN_TOKEN:-}" || { echo "::error::STACKGEN_TOKEN was set"; exit 1; }

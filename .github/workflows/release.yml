@@ -1,0 +1,61 @@
+name: Release
+
+# When a release vX.Y.Z is published, move the major tag (vX) to it, so
+# `stackgenhq/auth@vX` picks up the release. The release must point at a
+# commit on main whose Self-test and Test runs passed.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  major-tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the tag and the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag $TAG is not vX.Y.Z"
+            exit 1
+          fi
+          sha=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TAG}" --jq .sha)
+          if [ "$(gh api "repos/${GITHUB_REPOSITORY}/compare/main...${sha}" --jq .status)" = "ahead" ] ||
+             [ "$(gh api "repos/${GITHUB_REPOSITORY}/compare/main...${sha}" --jq .status)" = "diverged" ]; then
+            echo "::error::${TAG} (${sha}) is not on main"
+            exit 1
+          fi
+          for wf in Test Self-test; do
+            green=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${sha}&per_page=100" \
+              --jq "[.workflow_runs[] | select(.name == \"${wf}\" and .conclusion == \"success\")] | length")
+            if [ "$green" -lt 1 ]; then
+              echo "::error::No successful ${wf} run for ${sha}"
+              exit 1
+            fi
+          done
+          echo "SHA=${sha}" >> "$GITHUB_ENV"
+          echo "MAJOR=${TAG%%.*}" >> "$GITHUB_ENV"
+
+      - name: Move the major tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/${GITHUB_REPOSITORY}/git/refs/tags/${MAJOR}" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${MAJOR}" -f sha="${SHA}" -F force=true >/dev/null
+          else
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${MAJOR}" -f sha="${SHA}" >/dev/null
+          fi
+          echo "${MAJOR} now points at ${SHA}."

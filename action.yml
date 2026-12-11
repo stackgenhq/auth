@@ -1,0 +1,65 @@
+name: StackGen Auth
+description: Exchange the job's GitHub OIDC token for a short-lived StackGen token. No StackGen secret is stored in GitHub.
+author: StackGen
+
+branding:
+  icon: lock
+  color: blue
+
+inputs:
+  trust-policy-id:
+    description: ID of the StackGen trust policy that maps this job to a service account. Not a secret.
+    required: true
+  audience:
+    description: >-
+      Audience to request in the GitHub OIDC token, as shown when the trust
+      policy was created, for example https://acme.stackgen.com/tenants/<tenant-id>.
+    required: true
+  stackgen-url:
+    description: >-
+      StackGen URL that performs the exchange. Defaults to the STACKGEN_URL
+      environment variable, then to the origin of `audience`.
+    required: false
+    default: ""
+  workspaces:
+    description: >-
+      Workspace IDs to narrow the token to, separated by commas, spaces or new
+      lines. Must be a subset of the trust policy's workspaces. Empty means all
+      of them.
+    required: false
+    default: ""
+  permissions:
+    description: >-
+      Permissions to narrow the token to, separated by spaces, commas or new
+      lines. Must be a subset of what the trust policy grants. Empty means all
+      of them.
+    required: false
+    default: ""
+  ttl-seconds:
+    description: Token lifetime in seconds, 60 to 3600. Empty uses the trust policy's maximum.
+    required: false
+    default: ""
+  export-token:
+    description: Set STACKGEN_TOKEN for later steps in the job. Set to "false" to use only the `token` output.
+    required: false
+    default: "true"
+  retries:
+    description: How many times to retry a failed exchange on a network error, HTTP 429 or HTTP 5xx. Every attempt uses a fresh OIDC token.
+    required: false
+    default: "3"
+
+outputs:
+  token:
+    description: The StackGen workload token. Masked in logs.
+  expires-at:
+    description: When the token expires, in RFC 3339 format.
+  expires-in:
+    description: Seconds until the token expires, as returned by StackGen.
+  workspaces:
+    description: The workspace IDs the token can reach, separated by commas.
+  permissions:
+    description: The permissions the token carries, separated by spaces. Empty when the token follows the service account's role.
+
+runs:
+  using: node24
+  main: src/index.mjs
