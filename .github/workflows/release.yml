@@ -32,8 +32,9 @@ jobs:
             exit 1
           fi
           sha=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TAG}" --jq .sha)
-          if [ "$(gh api "repos/${GITHUB_REPOSITORY}/compare/main...${sha}" --jq .status)" = "ahead" ] ||
-             [ "$(gh api "repos/${GITHUB_REPOSITORY}/compare/main...${sha}" --jq .status)" = "diverged" ]; then
+          # On main means main already contains the commit: identical or behind.
+          status=$(gh api "repos/${GITHUB_REPOSITORY}/compare/main...${sha}" --jq .status)
+          if [ "$status" != "identical" ] && [ "$status" != "behind" ]; then
             echo "::error::${TAG} (${sha}) is not on main"
             exit 1
           fi
