@@ -28,7 +28,7 @@ sequenceDiagram
     Job->>GitHub: Request an OIDC token for the StackGen audience
     GitHub-->>Job: Signed token (repository, ref, workflow, run claims)
     Job->>StackGen: Exchange the token under a trust policy (RFC 8693)
-    StackGen->>StackGen: Verify signature, issuer, audience, expiry and single use; match the policy's conditions
+    StackGen->>StackGen: Verify signature, issuer, audience, expiry, single use, then match the policy conditions
     StackGen-->>Job: Short-lived token for the policy's service account
     Job->>StackGen: API calls with Authorization: Bearer $STACKGEN_TOKEN
 ```
