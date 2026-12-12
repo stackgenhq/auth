@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="StackGen Auth lets GitHub Actions workflows sign in to StackGen with workload identity federation (OIDC). No StackGen API key is stored in GitHub.">
+  <meta name="theme-color" content="#102a2a">
+  <meta property="og:title" content="StackGen Auth: keyless StackGen access from GitHub Actions">
+  <meta property="og:description" content="Trade the job's GitHub OIDC token for a short-lived StackGen token. No stored secrets.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://stackgenhq.github.io/auth/">
+  <title>StackGen Auth: keyless StackGen access from GitHub Actions</title>
+  <link rel="canonical" href="https://stackgenhq.github.io/auth/">
+  <link rel="alternate" type="text/markdown" href="index.md" title="Markdown version">
+  <link rel="describedby" type="text/plain" href="llms.txt" title="LLM documentation index">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="StackGen Auth home">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <span>StackGen Auth</span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="#how">How it works</a>
+        <a href="#setup">Set up</a>
+        <a href="#usage">Usage</a>
+        <a href="#reference">Reference</a>
+        <a href="#troubleshooting">Troubleshooting</a>
+      </nav>
+      <a class="button button-small button-outline" href="https://github.com/stackgenhq/auth">GitHub <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">GitHub Action · Workload identity federation</p>
+          <h1>Sign in to StackGen from GitHub Actions. No stored keys.</h1>
+          <p class="hero-lede">StackGen Auth trades the job's GitHub OIDC token for a short-lived StackGen token. There is no StackGen API key in your repository secrets to leak, rotate or forget about.</p>
+          <div class="hero-actions">
+            <a class="button" href="#quickstart">Add it to a workflow</a>
+            <a class="text-link" href="https://docs.stackgen.com/">StackGen documentation <span aria-hidden="true">↗</span></a>
+          </div>
+          <ul class="hero-notes" aria-label="Key benefits">
+            <li>No secrets in GitHub</li>
+            <li>Tokens last one hour at most</li>
+            <li>Every exchange is logged</li>
+          </ul>
+        </div>
+
+        <div class="hero-visual" role="group" aria-label="Example token exchange">
+          <div class="report-card">
+            <div class="report-heading">
+              <div>
+                <span class="report-kicker">Token exchange</span>
+                <h2>deploy · main</h2>
+              </div>
+              <span class="status"><span aria-hidden="true"></span> Allowed</span>
+            </div>
+            <div class="report-row">
+              <span class="provider provider-gcp">OIDC</span>
+              <div><strong>GitHub signs a token</strong><code>repo, ref, workflow, environment</code></div>
+              <span class="evidence">minutes</span>
+            </div>
+            <div class="report-row">
+              <span class="provider provider-aws">POLICY</span>
+              <div><strong>StackGen checks the trust policy</strong><code>repository_id · ref · environment</code></div>
+              <span class="evidence">single use</span>
+            </div>
+            <div class="report-row">
+              <span class="provider provider-azure">TOKEN</span>
+              <div><strong>Service account token</strong><code>STACKGEN_TOKEN (masked)</code></div>
+              <span class="evidence">≤ 1 hour</span>
+            </div>
+            <div class="report-footer">
+              <span>Recorded in the exchange log</span>
+              <span>RFC 8693</span>
+            </div>
+          </div>
+          <div class="visual-note note-top">Nothing to rotate</div>
+          <div class="visual-note note-bottom">Nothing to leak</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="proof-strip" aria-label="Where it runs">
+      <div class="container proof-inner">
+        <span>Works with</span>
+        <ul>
+          <li>GitHub-hosted runners</li>
+          <li>Self-hosted runners</li>
+          <li>GitHub environments</li>
+          <li>Reusable workflows</li>
+          <li>Node.js 24</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" id="why">
+      <div class="container">
+        <div class="section-heading">
+          <p class="eyebrow">Why keyless</p>
+          <h2>A stored API key is a standing risk. A federated token is not.</h2>
+          <p>A personal access token in GitHub secrets works until someone leaves, it leaks in a log, or it quietly outlives the pipeline it was made for. Federation removes the key entirely.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature-card">
+            <span class="feature-number">01</span>
+            <h3>Nothing long-lived in GitHub</h3>
+            <p>The trust policy ID and audience are plain variables. Neither grants access on its own, so there is no secret to rotate when people or repositories change.</p>
+          </article>
+          <article class="feature-card">
+            <span class="feature-number">02</span>
+            <h3>Access tied to the run, not a person</h3>
+            <p>StackGen checks which repository, branch, environment and workflow asked. A fork, a feature branch or a copied workflow does not match the policy and gets nothing.</p>
+          </article>
+          <article class="feature-card">
+            <span class="feature-number">03</span>
+            <h3>Least privilege per job</h3>
+            <p>The token reaches only the policy's workspaces and permissions. A job can narrow it further, to one workspace or a few permissions, for a few minutes.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-dark" id="how">
+      <div class="container split-layout split-reverse">
+        <div>
+          <div class="code-window code-window-dark">
+            <div class="code-heading"><span>What happens in the step</span><span>Flow</span></div>
+            <pre><code><span class="code-muted">Job</span>      → GitHub   request an OIDC token for your audience
+<span class="code-muted">GitHub</span>   → Job      signed token with run claims
+<span class="code-muted">Job</span>      → StackGen exchange it under a trust policy
+<span class="code-muted">StackGen</span>           verify signature, issuer, audience,
+                    expiry, single use, policy conditions
+<span class="code-muted">StackGen</span> → Job      short-lived service account token
+<span class="code-muted">Job</span>      → StackGen API calls with Bearer $STACKGEN_TOKEN</code></pre>
+          </div>
+        </div>
+        <div class="section-heading align-start">
+          <p class="eyebrow eyebrow-light">How it works</p>
+          <h2>Four steps, all inside one action.</h2>
+          <ol class="steps steps-light">
+            <li><span>1</span>The action asks GitHub for an OIDC token for your StackGen audience.</li>
+            <li><span>2</span>It sends that token to StackGen under a trust policy.</li>
+            <li><span>3</span>StackGen checks the token's claims and returns a token for the policy's service account.</li>
+            <li><span>4</span>The action masks the token and exports it as <code>STACKGEN_TOKEN</code>.</li>
+          </ol>
+          <p>Every exchange, allowed or denied, is recorded in the trust policy's exchange log in StackGen.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="setup">
+      <div class="container">
+        <div class="section-heading">
+          <p class="eyebrow">Set up StackGen</p>
+          <h2>Ten minutes, once per repository.</h2>
+          <p>You need to be an organization admin in StackGen.</p>
+        </div>
+        <div class="workflow-list">
+          <article class="workflow-item">
+            <div class="workflow-icon" aria-hidden="true">1</div>
+            <div><h3>Create a service account</h3><p>Make one for the pipeline and give it a role in the workspaces it works in.</p></div>
+            <a href="https://docs.stackgen.com/platform/settings/roles-and-access">Roles and access <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="workflow-item">
+            <div class="workflow-icon" aria-hidden="true">2</div>
+            <div><h3>Add GitHub Actions as an identity provider</h3><p>Add the workload identity provider with issuer <code>https://token.actions.githubusercontent.com</code>.</p></div>
+            <a href="https://docs.stackgen.com/platform/settings/organization">Organization settings <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="workflow-item">
+            <div class="workflow-icon" aria-hidden="true">3</div>
+            <div><h3>Create a trust policy</h3><p>Map your repository to the service account. The GitHub preset requires the immutable <code>repository_id</code> and <code>repository_owner_id</code>, plus at least one of <code>ref</code>, <code>environment</code> or <code>job_workflow_ref</code>.</p></div>
+            <a href="https://docs.stackgen.com/platform/settings/organization/workspaces">Choose workspaces <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="workflow-item">
+            <div class="workflow-icon" aria-hidden="true">4</div>
+            <div><h3>Save two variables in GitHub</h3><p>Copy the trust policy ID and the audience into GitHub Actions <strong>variables</strong> (not secrets) named <code>STACKGEN_TRUST_POLICY_ID</code> and <code>STACKGEN_AUDIENCE</code>.</p></div>
+            <a href="https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables">GitHub variables <span aria-hidden="true">↗</span></a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-tinted" id="quickstart">
+      <div class="container split-layout">
+        <div class="section-heading align-start">
+          <p class="eyebrow">Quick start</p>
+          <h2>Add one step.<br>Call StackGen.</h2>
+          <p>Give the job <code>id-token: write</code>, add the action, and every later step can use <code>$STACKGEN_TOKEN</code>.</p>
+          <ol class="steps">
+            <li><span>1</span>Save the two variables from the setup above.</li>
+            <li><span>2</span>Add the workflow and push to <code>main</code>.</li>
+            <li><span>3</span>Check the exchange log in StackGen.</li>
+          </ol>
+          <a class="text-link" href="https://docs.stackgen.com/platform/1/settings/api/get-started-with-apis">Get started with the StackGen API <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="code-window">
+          <div class="code-heading"><span>.github/workflows/deploy.yml</span><span>YAML</span></div>
+          <pre><code><span class="code-muted">name:</span> deploy
+<span class="code-muted">on:</span>
+  <span class="code-muted">push:</span>
+    <span class="code-muted">branches:</span> [main]
+
+<span class="code-muted">permissions:</span>
+  <span class="code-muted">id-token:</span> write
+  <span class="code-muted">contents:</span> read
+
+<span class="code-muted">jobs:</span>
+  <span class="code-muted">deploy:</span>
+    <span class="code-muted">runs-on:</span> ubuntu-latest
+    <span class="code-muted">environment:</span> production
+    <span class="code-muted">steps:</span>
+      - <span class="code-muted">uses:</span> actions/checkout@v4
+      - <span class="code-muted">uses:</span> stackgenhq/auth@v1
+        <span class="code-muted">with:</span>
+          <span class="code-muted">trust-policy-id:</span> ${{ vars.STACKGEN_TRUST_POLICY_ID }}
+          <span class="code-muted">audience:</span> ${{ vars.STACKGEN_AUDIENCE }}
+      - <span class="code-muted">name:</span> Call the StackGen API
+        <span class="code-muted">run:</span> |
+          curl -fsS -H "Authorization: Bearer $STACKGEN_TOKEN" \
+            "${{ vars.STACKGEN_URL }}/appcd/api/v1/auth/me"</code></pre>
+        </div>
+      </div>
+      <div class="container callout">
+        <strong>Need a fixed version?</strong>
+        <span><code>@v1</code> moves to each compatible <code>v1.x.y</code> release. Pin a full commit SHA, such as <code>stackgenhq/auth@&lt;sha&gt; # v1.0.0</code>, if your policy requires it. Dependabot keeps SHA pins up to date.</span>
+      </div>
+    </section>
+
+    <section class="section" id="usage">
+      <div class="container">
+        <div class="section-heading">
+          <p class="eyebrow">Usage</p>
+          <h2>Common recipes.</h2>
+          <p>Each snippet replaces the <code>stackgenhq/auth</code> step in the quick start.</p>
+        </div>
+        <div class="recipe-grid">
+          <article>
+            <h3>Narrow the token for one job</h3>
+            <p>A job can ask for less than the trust policy grants, never more.</p>
+            <div class="code-window">
+              <pre><code>- <span class="code-muted">uses:</span> stackgenhq/auth@v1
+  <span class="code-muted">with:</span>
+    <span class="code-muted">trust-policy-id:</span> ${{ vars.STACKGEN_TRUST_POLICY_ID }}
+    <span class="code-muted">audience:</span> ${{ vars.STACKGEN_AUDIENCE }}
+    <span class="code-muted">workspaces:</span> ${{ vars.STACKGEN_WORKSPACE_ID }}
+    <span class="code-muted">permissions:</span> getAllEnvProfiles
+    <span class="code-muted">ttl-seconds:</span> "600"</code></pre>
+            </div>
+          </article>
+          <article>
+            <h3>Use the output instead of the environment variable</h3>
+            <p>Turn off the export and hand the token to one step only.</p>
+            <div class="code-window">
+              <pre><code>- <span class="code-muted">id:</span> stackgen
+  <span class="code-muted">uses:</span> stackgenhq/auth@v1
+  <span class="code-muted">with:</span>
+    <span class="code-muted">trust-policy-id:</span> ${{ vars.STACKGEN_TRUST_POLICY_ID }}
+    <span class="code-muted">audience:</span> ${{ vars.STACKGEN_AUDIENCE }}
+    <span class="code-muted">export-token:</span> "false"
+- <span class="code-muted">run:</span> ./deploy.sh
+  <span class="code-muted">env:</span>
+    <span class="code-muted">MY_TOOL_TOKEN:</span> ${{ steps.stackgen.outputs.token }}</code></pre>
+            </div>
+          </article>
+        </div>
+        <div class="note-box">
+          <strong>Jobs longer than an hour</strong>
+          <p>StackGen tokens last at most one hour and there is no refresh token. Run the action again before the token expires: each run gets a fresh OIDC token and overwrites <code>STACKGEN_TOKEN</code> for the steps after it. The <code>expires-at</code> output tells you when the current token ends.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-tinted" id="reference">
+      <div class="container">
+        <div class="section-heading">
+          <p class="eyebrow">Reference</p>
+          <h2>Inputs and outputs.</h2>
+        </div>
+        <h3 class="table-title">Inputs</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Input</th><th scope="col">Required</th><th scope="col">Default</th><th scope="col">Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>trust-policy-id</code></td><td>Yes</td><td></td><td>ID of the trust policy that maps this job to a service account. Not a secret.</td></tr>
+              <tr><td><code>audience</code></td><td>Yes</td><td></td><td>Audience for the OIDC token, as shown when the trust policy was created, for example <code>https://acme.stackgen.com/tenants/&lt;tenant-id&gt;</code>.</td></tr>
+              <tr><td><code>stackgen-url</code></td><td>No</td><td><code>STACKGEN_URL</code>, then the origin of <code>audience</code></td><td>StackGen URL that performs the exchange.</td></tr>
+              <tr><td><code>workspaces</code></td><td>No</td><td>All of the policy's workspaces</td><td>Workspace IDs to narrow the token to, separated by commas, spaces or new lines.</td></tr>
+              <tr><td><code>permissions</code></td><td>No</td><td>Everything the policy grants</td><td>Permissions to narrow the token to, separated by spaces, commas or new lines.</td></tr>
+              <tr><td><code>ttl-seconds</code></td><td>No</td><td>The policy's maximum</td><td>Token lifetime, 60 to 3600 seconds.</td></tr>
+              <tr><td><code>export-token</code></td><td>No</td><td><code>true</code></td><td>Set <code>STACKGEN_TOKEN</code> for later steps.</td></tr>
+              <tr><td><code>retries</code></td><td>No</td><td><code>3</code></td><td>Retries after a network error, HTTP 429 or HTTP 5xx, with exponential backoff. Refusals are not retried.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3 class="table-title">Outputs</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Output</th><th scope="col">Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>token</code></td><td>The StackGen token. Masked in logs.</td></tr>
+              <tr><td><code>expires-at</code></td><td>When the token expires (RFC 3339).</td></tr>
+              <tr><td><code>expires-in</code></td><td>Seconds until the token expires.</td></tr>
+              <tr><td><code>workspaces</code></td><td>Workspace IDs the token can reach, separated by commas.</td></tr>
+              <tr><td><code>permissions</code></td><td>Permissions the token carries, separated by spaces. Empty when the token follows the service account's role.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="security">
+      <div class="container">
+        <div class="section-heading">
+          <p class="eyebrow">Security</p>
+          <h2>Small, readable, and careful with tokens.</h2>
+        </div>
+        <div class="trust-grid">
+          <article><h3>No long-lived credential</h3><p>The OIDC token is valid for minutes, can be exchanged once, and only for the audience you configured.</p></article>
+          <article><h3>Masked before logging</h3><p>Both the OIDC token and the StackGen token are masked before they can reach a log.</p></article>
+          <article><h3>No dependencies</h3><p>The action ships its source as is, with no bundled <code>dist/</code>, so what runs is what you can read in <a class="inline-link" href="https://github.com/stackgenhq/auth/tree/main/src">src/</a>.</p></article>
+          <article><h3>Forks stay out</h3><p>GitHub gives no OIDC token to fork pull requests or Dependabot runs. StackGen refuses <code>pull_request_target</code> runs unless the trust policy opts in.</p></article>
+        </div>
+        <div class="note-box">
+          <strong>Found a vulnerability?</strong>
+          <p>Please report it privately as described in <a class="inline-link" href="https://github.com/stackgenhq/auth/blob/main/SECURITY.md">SECURITY.md</a>, not in a public issue.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-tinted" id="troubleshooting">
+      <div class="container details-grid">
+        <div>
+          <p class="eyebrow">Good to know</p>
+          <h2>Requirements</h2>
+          <dl class="details-list">
+            <div><dt>Permissions</dt><dd>The job needs <code>id-token: write</code>. Without it GitHub issues no OIDC token.</dd></div>
+            <div><dt>Runner</dt><dd>Node.js 24, on GitHub-hosted or self-hosted runners that can reach your StackGen URL over HTTPS.</dd></div>
+            <div><dt>Forks</dt><dd>Fork pull requests and Dependabot runs never get an OIDC token, so they cannot use this action.</dd></div>
+            <div><dt>Lifetime</dt><dd>One hour at most. Run the action again for longer jobs.</dd></div>
+            <div><dt>Audit</dt><dd>StackGen keeps denial details out of the response on purpose. The exchange log has the reason for every denial.</dd></div>
+          </dl>
+        </div>
+        <div class="faq">
+          <h2>Troubleshooting</h2>
+          <details>
+            <summary>GitHub did not provide an OIDC token to this job</summary>
+            <p>Add <code>permissions: id-token: write</code> to the workflow or job. Fork pull requests and Dependabot runs never get one.</p>
+          </details>
+          <details>
+            <summary>StackGen refused the token exchange (HTTP 400): invalid_grant</summary>
+            <p>The token did not satisfy the trust policy. The policy's exchange log in StackGen names the failed check, for example a ref or workflow that does not match.</p>
+          </details>
+          <details>
+            <summary>StackGen refused the token exchange (HTTP 400): invalid_target</summary>
+            <p><code>workspaces</code> or <code>permissions</code> asked for something the trust policy does not grant.</p>
+          </details>
+          <details>
+            <summary>Could not reach StackGen</summary>
+            <p>The runner cannot reach <code>stackgen-url</code>. Check the URL and the runner's network access.</p>
+          </details>
+          <details>
+            <summary>Should the trust policy ID be a secret?</summary>
+            <p>No. Store it and the audience as variables. Neither grants access without a matching GitHub OIDC token.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="section final-cta">
+      <div class="container final-cta-inner">
+        <div>
+          <p class="eyebrow">Next steps</p>
+          <h2>Retire the StackGen keys in your GitHub secrets.</h2>
+        </div>
+        <div class="hero-actions">
+          <a class="button" href="https://github.com/stackgenhq/auth">Get StackGen Auth <span aria-hidden="true">↗</span></a>
+          <a class="text-link" href="https://docs.stackgen.com/">Read the StackGen documentation <span aria-hidden="true">→</span></a>
+          <a class="text-link" href="https://docs.stackgen.com/platform/profile/personal-access-tokens">Review your personal access tokens <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div><strong>StackGen Auth</strong><span>Keyless StackGen access for GitHub Actions.</span></div>
+      <div class="footer-links">
+        <a href="https://docs.stackgen.com/">StackGen docs</a>
+        <a href="https://github.com/marketplace/actions/stackgen-auth">Marketplace</a>
+        <a href="https://github.com/stackgenhq/auth">Repository</a>
+        <a href="https://github.com/stackgenhq/auth/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/stackgenhq/auth/issues">Issues</a>
+        <a href="llms.txt">For LLM agents</a>
+        <a href="https://github.com/stackgenhq/auth/blob/main/LICENSE">License</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

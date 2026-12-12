@@ -5,6 +5,8 @@
 
 Authenticate GitHub Actions workflows to [StackGen](https://stackgen.com) with workload identity federation. The action trades the job's GitHub OIDC token for a short-lived StackGen token, so you do not store a StackGen API key in GitHub.
 
+Read the guide at **[stackgenhq.github.io/auth](https://stackgenhq.github.io/auth/)**, and the [StackGen documentation](https://docs.stackgen.com/) for the StackGen side.
+
 ```yaml
 permissions:
   id-token: write
@@ -49,7 +51,7 @@ You need to be an organization admin in StackGen.
 3. Create a **trust policy** that maps your repository to the service account. The GitHub preset requires the repository's immutable `repository_id` and `repository_owner_id`, plus at least one of `ref`, `environment` or `job_workflow_ref`.
 4. Copy the trust policy ID and the audience, and save them as GitHub Actions **variables** (not secrets) named `STACKGEN_TRUST_POLICY_ID` and `STACKGEN_AUDIENCE`. Neither grants access on its own.
 
-See the StackGen documentation for workload identity federation for the full walkthrough and for how to write safe trust policies.
+See the [StackGen documentation](https://docs.stackgen.com/) for the full walkthrough and for how to write safe trust policies.
 
 ## Usage
 

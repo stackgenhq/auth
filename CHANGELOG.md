@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Documentation site at https://stackgenhq.github.io/auth/, deployed from `docs/` by the GitHub Pages workflow.
+
 ## [1.0.0]
 
 ### Added
