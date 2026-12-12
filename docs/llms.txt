@@ -1,0 +1,22 @@
+# StackGen Auth
+
+> StackGen Auth (`stackgenhq/auth`) is a GitHub Action that trades the job's GitHub OIDC token for a short-lived StackGen token using workload identity federation (RFC 8693 token exchange). No StackGen API key is stored in GitHub. The job needs `permissions: id-token: write`; the action exports the token as `STACKGEN_TOKEN` (masked) and as the `token` output. Tokens last at most one hour.
+
+Required inputs are `trust-policy-id` and `audience`, both stored as GitHub Actions variables, not secrets. Optional inputs narrow the token (`workspaces`, `permissions`, `ttl-seconds`) or change behaviour (`stackgen-url`, `export-token`, `retries`). Fork pull requests and Dependabot runs get no OIDC token and cannot use the action.
+
+## Start here
+
+- [StackGen Auth guide](https://stackgenhq.github.io/auth/index.md): How it works, StackGen setup, quick start, recipes, inputs, outputs, security and troubleshooting in Markdown.
+- [Action README](https://raw.githubusercontent.com/stackgenhq/auth/main/README.md): The canonical reference for inputs, outputs and behaviour.
+- [action.yml](https://raw.githubusercontent.com/stackgenhq/auth/main/action.yml): Machine-readable inputs and outputs.
+
+## StackGen documentation
+
+- [StackGen docs](https://docs.stackgen.com/): Product documentation.
+- [Roles and access](https://docs.stackgen.com/platform/settings/roles-and-access): Roles to give the pipeline's service account.
+- [Get started with the StackGen API](https://docs.stackgen.com/platform/1/settings/api/get-started-with-apis): Calling StackGen APIs with the token.
+
+## Optional
+
+- [CHANGELOG](https://raw.githubusercontent.com/stackgenhq/auth/main/CHANGELOG.md): Release history.
+- [SECURITY](https://raw.githubusercontent.com/stackgenhq/auth/main/SECURITY.md): How to report a vulnerability.
